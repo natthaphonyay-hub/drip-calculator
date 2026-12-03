@@ -544,6 +544,8 @@
   .card:hover { box-shadow: none; }
   .card-header { border-bottom: 1px dashed var(--rule); }
   .card-title { font-weight: 800; }
+  h2.card-title { margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .hero.flash { box-shadow: 0 0 0 3px #047857; } }
   .card-title-icon { border-radius: 3px; background: var(--ink); }
 
   /* fields */
@@ -782,12 +784,12 @@
   <!-- 1. ยาและขนาดบรรจุ -->
   <section class="card card-drug" aria-labelledby="t-drug">
     <div class="card-header">
-      <div class="card-title" id="t-drug">
+      <h2 class="card-title" id="t-drug">
         <span class="card-title-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M11 2v3L9 8v11a3 3 0 0 0 6 0V8l-2-3V2"/><path d="M9 13h6"/></svg>
         </span>
         ยาและขนาดบรรจุ
-      </div>
+      </h2>
       <div style="display:flex;gap:6px"><a class="btn-example" href="manual/" style="text-decoration:none">คู่มือ</a>
 <button class="btn-example" id="btnExample" type="button">ลองตัวอย่าง</button></div>
     </div>
@@ -853,12 +855,12 @@
   <!-- 2. คำสั่งใช้ยา -->
   <section class="card" aria-labelledby="t-order">
     <div class="card-header">
-      <div class="card-title" id="t-order">
+      <h2 class="card-title" id="t-order">
         <span class="card-title-icon" aria-hidden="true">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
         </span>
         คำสั่งใช้ยา (Order)
-      </div>
+      </h2>
     </div>
     <div class="card-body">
 
@@ -1028,12 +1030,12 @@
   <!-- 3. ผลการคำนวณ -->
   <section class="card result-card" aria-labelledby="t-result" id="resultCard">
     <div class="card-header">
-      <div class="card-title" id="t-result">
+      <h2 class="card-title" id="t-result">
         <span class="card-title-icon" aria-hidden="true">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
         </span>
         ผลการคำนวณ
-      </div>
+      </h2>
     </div>
     <div class="card-body">
       <div class="result-empty" id="resultEmpty"></div>
@@ -1062,12 +1064,12 @@
   <!-- 4. Pharmacist Note -->
   <section class="card note-card problem-card" id="problemCard" aria-labelledby="t-problem" hidden>
     <div class="card-header">
-      <div class="card-title" id="t-problem">
+      <h2 class="card-title" id="t-problem">
         <span class="card-title-icon" aria-hidden="true">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
         </span>
         ปัญหาจากการใช้ยา (SBAR)
-      </div>
+      </h2>
       <button class="btn-copy" id="btnCopyProblem" type="button">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
         <span id="btnCopyProblemText">คัดลอก</span>
@@ -1079,12 +1081,12 @@
 
   <section class="card note-card" id="noteCard" aria-labelledby="t-note" hidden>
     <div class="card-header">
-      <div class="card-title" id="t-note">
+      <h2 class="card-title" id="t-note">
         <span class="card-title-icon" aria-hidden="true">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         </span>
         Pharmacist Note
-      </div>
+      </h2>
       <button class="btn-copy" id="btnCopy" type="button">
         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
         <span id="btnCopyText">คัดลอก</span>
@@ -1097,12 +1099,12 @@
   <!-- 5. ตารางเปลี่ยนถุง -->
   <section class="card schedule-card" id="scheduleCard" aria-labelledby="t-sched" hidden>
     <div class="card-header">
-      <div class="card-title" id="t-sched">
+      <h2 class="card-title" id="t-sched">
         <span class="card-title-icon" aria-hidden="true">
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </span>
         ตารางเปลี่ยนถุง
-      </div>
+      </h2>
     </div>
     <div class="table-wrap">
       <table class="schedule-table">
@@ -2455,7 +2457,7 @@ function recalc() {
     : '';
   if (lastHero && heroKey !== lastHero) {
     const hero = $('#hero');
-    hero.classList.remove('flash'); void hero.offsetWidth; hero.classList.add('flash');
+    hero.classList.remove('flash'); void hero.offsetWidth; hero.classList.add('flash'); clearTimeout(hero._fl); hero._fl = setTimeout(() => hero.classList.remove('flash'), 800);
   }
   lastHero = heroKey;
 
