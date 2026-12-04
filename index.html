@@ -421,6 +421,7 @@
   /* the drug side also holds the unit menu, so it gets more room (25000 must show in full on a phone) */
   .mix-row { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
   .mix-row.single { grid-template-columns: minmax(0, 1fr); }
+  .mix-colon { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--primary); line-height: 1; }
   /* very narrow screens (old phones, or the app inside a Google Sites frame): drug box above, solution box below */
   @media (max-width: 350px) {
     .mix-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -430,7 +431,6 @@
   .mix-row .input-unit select { padding-left: 8px; padding-right: 22px; background-position: right 4px center; }
   /* the search list must float above the cards below it */
   .card-drug { position: relative; z-index: 5; }
-  .mix-colon { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--primary); line-height: 1; }
   .box .input-unit { background: #fff; }
 
   .hint { font-size: var(--fs-cap); color: var(--text-2); min-height: 1.2em; font-variant-numeric: tabular-nums; }
@@ -614,7 +614,6 @@
   .limit-alerts .alert.warn { background: #facc15; border: 2px solid #ca8a04; color: #422006; }
   .limit-alerts .alert.info { background: #0369a1; border: 2px solid #0284c7; color: #fff; border-color: #075985; }
   .limit-alerts .alert { font-size: 15px; box-shadow: none; }
-  .problem-card .card-title-icon { background: #dc2626; }
   .alert .lim-sub { display: block; font-size: var(--fs-cap); margin-top: 4px; }
   .limits-note { font-size: var(--fs-cap); color: var(--text-2); margin: -4px 2px 12px; }
 
@@ -622,6 +621,7 @@
   .note-card .card-header { background: #eef0fb; border-bottom: 1px dashed #a5b0e6; }
   .problem-card .card-header { background: #fdeeee; border-bottom: 1px dashed #f19c9c; }
   .note-card .card-title-icon { background: #4f46e5; }
+  .problem-card .card-title-icon { background: #dc2626; }
   .note-content { font-family: var(--mono); font-size: 13px; line-height: 1.85; overflow-wrap: anywhere; padding: 16px; background: #fbfbfe; }
   .note-content .nl { white-space: pre-wrap; }
   .note-hint { font-size: var(--fs-cap); color: var(--muted); padding: 0 16px 14px; background: #fbfbfe; border-radius: 0 0 var(--radius) var(--radius); padding-top: 8px; }
