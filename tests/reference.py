@@ -61,6 +61,9 @@ def reference(p):
     need_weight = (dose and "kg" in p.get("doseUnit", "").split("/")) or (p.get("loadOn") and p.get("loadPerKg"))
     if need_weight:
         ok = ok and pos(p, "weight")
+    # v1.13: a weight below 20 or above 300 kg stops (adult implausible range), wherever it was typed
+    if pos(p, "weight") and not (20 <= p["weight"] <= 300):
+        ok = False
     if not ok:
         return {"ok": False}
 

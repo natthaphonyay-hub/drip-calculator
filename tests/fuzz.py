@@ -83,7 +83,7 @@ def gen_random(rng):
     p["includeDrugVolume"] = rng.random() < 0.3
     target = rng.choice([0.5, 1, 2.5, 5, 7.5, 10, 12.5, 20, 21.6, 30, 33.3, 50, 62.5, 80, 100, 125, 200, 300]) \
         if rng.random() < 0.7 else round(rng.uniform(0.3, 300), 2)
-    weight = rng.choice([3.5, 10, 45, 60, 70, 82.5, 120])
+    weight = rng.choice([10, 19.9, 20, 25, 45, 60, 70, 82.5, 120, 160, 300, 300.1, 600])  # v1.13: outside 20 to 300 must stop
     if rng.random() < 0.5:
         p.update(rateMode="mlhr", rate=target)
     else:

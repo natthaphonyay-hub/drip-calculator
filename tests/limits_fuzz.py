@@ -56,7 +56,7 @@ def scenario(rng, d, rules):
          "rateMode": "mlhr", "rate": round(10 ** rng.uniform(-1, 2.7), 3), "hours": rng.choice([1, 6, 12, 23, 24, 25, 36, 48, 72])}
     if rng.random() < 0.25 and not und:  # a mix of your own
         p.update(mixUnit="drug", mixAmount=round(d["amount"] * 10 ** rng.uniform(-1, 1.3), 4), mixVolume=rng.choice([20, 50, 100, 250, 500, 1000]))
-    w = None if rng.random() < 0.3 else round(rng.uniform(3, 150), 1)
+    w = None if rng.random() < 0.3 else round(rng.uniform(20, 180), 1)
     if w:
         p["weight"] = w
     if rng.random() < 0.4:

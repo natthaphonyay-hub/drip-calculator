@@ -12,7 +12,7 @@ const code = block('// DATA-START', '// DATA-END') + '\n' + block('// CALC-START
 const api = new Function(`${code}
 return { computeDrip, parseNum, fmt, fmtDuration, concText, doseText, ceilSafe, buildNoteText,
   convertAmount, doseUnitsFor, familyUnits, dosePerHour, DRUGS, SOURCES, DILUENTS, ALL_DILUENTS,
-  checkLimits, rateIn, concIn, LIMITS, LIMITS_NOTE };`)();
+  checkLimits, rateIn, concIn, LIMITS, LIMITS_NOTE, weightLevel, WEIGHT_STOP, WEIGHT_CHECK };`)();
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -214,6 +214,34 @@ test('A filled box that cannot be used stops the sum instead of counting as empt
   const z = api.computeDrip({ ...ml, rate: 0 });
   assert.deepEqual(z.missing, []);
   assert.match(z.invalid.join(), /อัตรา ml\/hr \(ต้องมากกว่า 0\)/);
+});
+
+test('Body weight: below 20 or above 300 kg stops, 30 to 150 kg is ordinary, between waits for a confirm (v1.13)', () => {
+  assert.deepEqual(api.WEIGHT_STOP, { low: 20, high: 300 });
+  assert.deepEqual(api.WEIGHT_CHECK, { low: 30, high: 150 });
+  const lv = w => api.weightLevel(w);
+  assert.deepEqual([null, NaN, 0, -60].map(lv), [null, null, null, null]);
+  assert.deepEqual([19.9, 20, 29.9, 30, 60, 150, 150.1, 300, 300.1, 600, 1000].map(lv),
+    ['stop', 'check', 'check', null, null, null, 'check', 'check', 'stop', 'stop', 'stop']);
+  // NE 0.1 mcg/kg/min: 600 typed for 60 kg used to give a tenfold rate with no warning
+  const base = { pkgAmount: 4, pkgUnit: 'mg', pkgVolume: 4, diluent: 'D5W', mixAmount: 4, mixUnit: 'drug',
+    mixVolume: 250, rateMode: 'dose', doseValue: 0.1, doseUnit: 'mcg/kg/min', hours: 24 };
+  near(api.computeDrip({ ...base, weight: 60 }).rate, 22.5);
+  for (const w of [600, 1000, 6, 19.9, 300.1]) {
+    const r = api.computeDrip({ ...base, weight: w });
+    assert.equal(r.ok, false, String(w));
+    assert.match(r.invalid.join(), /น้ำหนักผู้ป่วย \(.* kg ไม่น่าใช่ ผู้ใหญ่ต้องอยู่ระหว่าง 20 ถึง 300 kg/, String(w));
+  }
+  // the edges and the confirm band still calculate (the page holds the result back until confirmed)
+  for (const w of [20, 25, 160, 300]) assert.equal(api.computeDrip({ ...base, weight: w }).ok, true, String(w));
+  // an optional weight in an ml/hr order is checked too, because the per-kg limits and the note use it
+  const ml = { ...base, rateMode: 'mlhr', rate: 10 };
+  assert.equal(api.computeDrip({ ...ml, weight: 600 }).ok, false);
+  assert.equal(api.computeDrip({ ...ml, weight: null }).ok, true);
+  // a per-kg loading dose is stopped the same way
+  const load = { ...ml, loadOn: true, loadAmount: 1, loadUnit: 'mcg', loadPerKg: true, loadMode: 'separate', loadVolume: 0, loadMinutes: 10 };
+  assert.equal(api.computeDrip({ ...load, weight: 1000 }).ok, false);
+  assert.equal(api.computeDrip({ ...load, weight: 70 }).ok, true);
 });
 
 test('Number and time formatting', () => {
@@ -568,7 +596,7 @@ test('Limits: per-kg rules need a weight; NE falls back to the 30 mcg/min table 
   const p = baseOrder(d, { rateMode: 'dose', doseUnit: 'mcg/min', doseValue: 40 });
   assert.deepEqual(limitsOf(d, p).map(a => `${a.id}:${a.level}`), ['dose:warn', 'weight:info']);
   assert.deepEqual(limitsOf(d, { ...p, weight: 60 }).map(a => a.id), []); // 0.67 mcg/kg/min is inside 0.01 to 1
-  assert.deepEqual(limitsOf(d, { ...p, weight: 10 }).map(a => `${a.id}:${a.level}`), ['dose-kg:danger']); // 4 mcg/kg/min
+  assert.deepEqual(limitsOf(d, { ...p, doseValue: 200, weight: 60 }).map(a => `${a.id}:${a.level}`), ['dose-kg:danger']); // 3.33 mcg/kg/min
 });
 
 test('Limits: the rate change and the loading are checked on their own', () => {

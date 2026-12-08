@@ -397,6 +397,13 @@
   }
 
   .result-empty b { color: var(--text); display: block; font-size: 15px; margin-bottom: 4px; }
+  .result-empty.weight-wait { background: #fef2f2; border: 2px solid #dc2626; color: #7f1d1d; }
+  .result-empty.weight-wait b { color: #7f1d1d; }
+  .btn-weight-ok {
+    margin-top: 12px; min-height: 44px; padding: 8px 16px; border-radius: var(--pill); border: 2px solid #b91c1c;
+    background: #dc2626; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .btn-weight-ok:hover { background: #b91c1c; }
 
   .hero { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 2px solid #86efac; border-radius: var(--radius); padding: 18px 14px; text-align: center; }
   .hero.flash { animation: flash 0.8s ease-out; }
@@ -1044,7 +1051,7 @@
       <div class="footer-info">
         <div class="footer-info-label">พัฒนาโดย</div>
         <div class="footer-info-org">DoseLogic</div>
-        <div class="footer-info-version">Version 1.12 | December 2026</div>
+        <div class="footer-info-version">Version 1.13 | December 2026</div>
         <div class="footer-info-version" style="opacity:1;margin-top:6px"><a href="manual/" style="color:inherit;font-weight:700">คู่มือการใช้</a></div>
       </div>
     </div>
@@ -1331,6 +1338,21 @@ const nonNeg = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 
 // Round up while ignoring floating-point noise (1.1 / 0.1 = 11.000000000000002 -> 11).
 const ceilSafe = x => Math.ceil(Math.round(x * 1e9) / 1e9);
 
+/* Adult body weight check (v1.13, numbers set by the pharmacist 2026-12-08).
+   The per-kg dose limits only see the dose per kg, so 600 typed for 60 kg gave a tenfold dose with no warning.
+   Outside STOP the weight is almost surely a typo: no result (adult implausible range in JAMIA Open 2022, 22.7 to 317.5 kg).
+   Outside CHECK the result waits until the weight is confirmed once. Source notes:
+   01-รับเข้า/2026-12-08-คำตอบผู้เชี่ยวชาญ-ช่วงน้ำหนัก-Drip.md (NCCMERP 2018, ENA 2025). */
+const WEIGHT_STOP = { low: 20, high: 300 };
+const WEIGHT_CHECK = { low: 30, high: 150 };
+// 'stop' | 'check' | null (no weight, or an ordinary adult weight)
+function weightLevel(w) {
+  if (!isPos(w)) return null;
+  if (w < WEIGHT_STOP.low || w > WEIGHT_STOP.high) return 'stop';
+  if (w < WEIGHT_CHECK.low || w > WEIGHT_CHECK.high) return 'check';
+  return null;
+}
+
 function convertAmount(value, from, to) {
   if (from === to) return value;
   if (isMass(from) && isMass(to)) return value * MASS_TO_MG[from] / MASS_TO_MG[to];
@@ -1400,6 +1422,9 @@ function computeDrip(p) {
   }
   const needWeight = (dose && parseDoseUnit(p.doseUnit).perKg) || (p.loadOn && p.loadPerKg);
   if (needWeight) need(p.weight, 'น้ำหนักผู้ป่วย'); else opt(p.weight, 'น้ำหนักผู้ป่วย');
+  if (weightLevel(p.weight) === 'stop') {
+    invalid.push(`น้ำหนักผู้ป่วย (${fmt(p.weight)} kg ไม่น่าใช่ ผู้ใหญ่ต้องอยู่ระหว่าง ${WEIGHT_STOP.low} ถึง ${WEIGHT_STOP.high} kg ตรวจว่าพิมพ์ถูก)`);
+  }
   need(p.hours, 'ระยะเวลา');
   opt(p.carryVolume, 'ถุงที่แขวนอยู่ยังเหลือ', true);
   opt(p.maxHang, 'เวลาเปลี่ยนถุงตามความคงตัว');
@@ -1809,6 +1834,7 @@ const state = {
   rateMode: 'mlhr',
   loadMode: 'separate',
   mixIndex: -1,      // preset chosen, -1 = typed
+  weightOk: null,    // weight (kg) the user confirmed outside WEIGHT_CHECK; the result waits until then
 };
 let lastHero = '';
 let currentNote = '';
@@ -1821,7 +1847,7 @@ let lastFound = [];
    Never sends patient name, HN or bed. Off on file://, in headless or automated browsers (manual screenshots, tests) and with ?nolog in the address.
    Any failure is ignored so the calculator always works. */
 const LOG_URL = 'https://script.google.com/macros/s/AKfycbyelczLFGoo5j3icdHnCxg07gW3FbS3s95XX7grzbulcAfHgzEh0SByhl44W-89bs580A/exec';
-const LOG_VER = '1.12';
+const LOG_VER = '1.13';
 var logTimer = 0, logLastKey = '', logSnap = null, logExampleAt = 0, logUserAt = 0;
 function logOn() {
   return !!LOG_URL && location.protocol === 'https:' && !navigator.webdriver
@@ -2350,22 +2376,34 @@ function recalc() {
   } else hint.textContent = state.drug && state.drug.mixes.length ? 'เลือกสูตรผสมด้านบน หรือกรอกเอง' : '';
 
   const r = computeDrip(p);
-  $('#rateCalc').innerHTML = r.ok ? `= อัตรา <b>${fmt(r.rate)} ml/hr</b>` : 'กรอกยาต่อหลอด สูตรผสม และขนาดยาให้ครบ จะแปลงเป็น ml/hr ให้';
-  $('#step2Hint').innerHTML = r.ok && p.step2On ? `= <b>${fmt(r.rate2)} ml/hr</b> เริ่ม${fmtRel(r.step2At).replace('ชม.ที่', ' ชม.ที่')}` : '';
-  if (r.ok && r.loading) {
+  // A weight outside the usual adult range shows no number until it is confirmed (typing 600 for 60 is a tenfold dose).
+  if (state.weightOk !== p.weight) state.weightOk = null; // any change to the weight needs a new confirm
+  const waitWeight = r.ok && weightLevel(p.weight) === 'check' && state.weightOk !== p.weight;
+  $('#rateCalc').innerHTML = r.ok && !waitWeight ? `= อัตรา <b>${fmt(r.rate)} ml/hr</b>` : 'กรอกยาต่อหลอด สูตรผสม และขนาดยาให้ครบ จะแปลงเป็น ml/hr ให้';
+  $('#step2Hint').innerHTML = r.ok && !waitWeight && p.step2On ? `= <b>${fmt(r.rate2)} ml/hr</b> เริ่ม${fmtRel(r.step2At).replace('ชม.ที่', ' ชม.ที่')}` : '';
+  if (r.ok && !waitWeight && r.loading) {
     const l = r.loading;
     $('#loadHint').innerHTML = l.mode === 'same'
       ? `= ${fmt(l.drug)} ${esc(unit)} คือ <b>${fmt(l.volume)} ml</b> จาก${word}เดียวกัน${l.hours > 0 ? ` อัตรา <b>${fmt(l.rate)} ml/hr</b>` : ' ให้ครั้งเดียว'}`
       : `= ${fmt(l.drug)} ${esc(unit)} ใช้ <b>${p.multiDose ? fmt(l.containersExact) : l.containers} ${esc(form)}</b>${l.rate ? ` อัตรา <b>${fmt(l.rate)} ml/hr</b>` : l.hours > 0 ? '' : ' (IV bolus)'}`;
   } else $('#loadHint').textContent = '';
 
-  if (!r.ok) {
+  if (!r.ok || waitWeight) {
     $('#resultMain').hidden = true;
     $('#noteCard').hidden = true;
     $('#problemCard').hidden = true;
     $('#scheduleCard').hidden = true;
     const empty = $('#resultEmpty');
     empty.hidden = false;
+    empty.classList.toggle('weight-wait', waitWeight);
+    if (waitWeight) {
+      empty.innerHTML = `<b>น้ำหนัก ${fmt(p.weight)} kg อยู่นอกช่วงที่พบบ่อยในผู้ใหญ่ (${WEIGHT_CHECK.low} ถึง ${WEIGHT_CHECK.high} kg)</b>`
+        + 'ตรวจว่าพิมพ์ถูก และเป็นน้ำหนักจริงของผู้ป่วย ก่อนดูจำนวนยาและอัตรา<br>'
+        + `<button type="button" class="btn-weight-ok" id="btnWeightOk">ยืนยัน น้ำหนัก ${fmt(p.weight)} kg ถูกต้อง</button>`;
+      lastHero = '';
+      logCancel();
+      return;
+    }
     const why = [];
     if (r.invalid && r.invalid.length) why.push(`ตรวจช่อง: ${r.invalid.map(esc).join(', ')}`);
     if (r.missing.length) why.push(`ยังขาด: ${r.missing.map(esc).join(', ')}`);
@@ -2376,6 +2414,7 @@ function recalc() {
   }
 
   $('#resultEmpty').hidden = true;
+  $('#resultEmpty').classList.remove('weight-wait');
   $('#resultMain').hidden = false;
   renderLimits(p, r, word);
 
@@ -2417,7 +2456,8 @@ function recalc() {
     ? `สั่ง ${fmt(p.doseValue)} ${p.doseUnit}${parseDoseUnit(p.doseUnit).perKg ? ` (น้ำหนัก ${fmt(p.weight)} kg)` : ''} เท่ากับ ` : '';
   const lines = [];
   if (r.loading) lines.push(`<div class="dose-line load">${esc(loadingText(p, r, { form, diluent: diluentLabel() }))}</div>`);
-  lines.push(`<div class="dose-line">${esc(`${ordered}อัตรา ${fmt(r.rate)} ml/hr ได้ยา ${doseText(r.dosePerHour, unit, p.weight, prefer)}`)}</div>`);
+  const weightUsed = isPos(p.weight) && !(p.rateMode === 'dose' && parseDoseUnit(p.doseUnit).perKg) ? ` คิดต่อ kg จากน้ำหนัก ${fmt(p.weight)} kg` : '';
+  lines.push(`<div class="dose-line">${esc(`${ordered}อัตรา ${fmt(r.rate)} ml/hr ได้ยา ${doseText(r.dosePerHour, unit, p.weight, prefer)}${weightUsed}`)}</div>`);
   if (p.step2On) lines.push(`<div class="dose-line">${esc(`หลังเริ่มหยด ${fmt(p.step2After)} ชม. อัตรา ${fmt(r.rate2)} ml/hr ได้ยา ${doseText(r.dosePerHour2, unit, p.weight, prefer)}`)}</div>`);
   $('#doseLines').innerHTML = lines.join('');
 
@@ -2425,6 +2465,7 @@ function recalc() {
   const alerts = [];
   const add = (type, html) => alerts.push(`<li class="alert ${type}">${type === 'warn' ? ICON_WARN : ICON_INFO}<span>${html}</span></li>`);
   const d = state.drug;
+  if (weightLevel(p.weight) === 'check') add('warn', `น้ำหนัก ${fmt(p.weight)} kg อยู่นอกช่วงที่พบบ่อยในผู้ใหญ่ (${WEIGHT_CHECK.low} ถึง ${WEIGHT_CHECK.high} kg) ยืนยันแล้วว่าถูกต้อง`);
   if (d && !d.diluents) add('warn', `ยังไม่พบข้อมูลสารน้ำที่ผสมได้ของ ${esc(d.name)} ในแหล่งที่ตรวจ ตรวจกับแนวทางของ รพ.`);
   if (state.diluent === 'other') add('warn', 'สารน้ำที่ระบุเองไม่ได้ตรวจความเข้ากันได้ ตรวจกับแนวทางของ รพ.');
   if (d && state.mixIndex >= 0 && isUnverified(d.mixes[state.mixIndex].src)) add('warn', 'สูตรผสมนี้มาจากตารางทั่วไปที่ยังไม่ได้ยืนยันกับเอกสาร ตรวจกับ HAD ของ รพ.');
@@ -2672,6 +2713,7 @@ function runExample(scroll = true) {
 function resetAll() {
   clearDrug();
   ['#rate', '#doseValue', '#weight', '#carryVolume', '#carryHung', '#maxHang'].forEach(id => { $(id).value = ''; });
+  state.weightOk = null;
   $('#hours').value = '24';
   $('#includeDrugVol').checked = false;
   $('#multiDose').checked = false;
@@ -2707,6 +2749,11 @@ function init() {
     if (li) { e.preventDefault(); pickItem(+li.dataset.i); search.blur(); }
   });
   $('#drugClear').addEventListener('click', () => { clearDrug(); recalc(); search.focus(); });
+  $('#resultEmpty').addEventListener('click', e => {
+    if (!e.target.closest('#btnWeightOk')) return;
+    state.weightOk = num('#weight');
+    recalc();
+  });
 
   $('#btnEditPkg').addEventListener('click', () => { $('#pkgFields').hidden = !$('#pkgFields').hidden; renderDrugCard(); });
   ['#drugName', '#pkgAmount', '#pkgVolume'].forEach(id => $(id).addEventListener('input', () => {
