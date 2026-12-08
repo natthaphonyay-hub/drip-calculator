@@ -1044,7 +1044,7 @@
       <div class="footer-info">
         <div class="footer-info-label">พัฒนาโดย</div>
         <div class="footer-info-org">DoseLogic</div>
-        <div class="footer-info-version">Version 1.11 | November 2026</div>
+        <div class="footer-info-version">Version 1.12 | December 2026</div>
         <div class="footer-info-version" style="opacity:1;margin-top:6px"><a href="manual/" style="color:inherit;font-weight:700">คู่มือการใช้</a></div>
       </div>
     </div>
@@ -1374,22 +1374,37 @@ function dosePerHour(value, doseUnit, pkgUnit, weight) {
 function computeDrip(p) {
   const undiluted = p.diluent === 'none';
   const dose = p.rateMode === 'dose';
-  const missing = [];
-  if (!isPos(p.pkgAmount)) missing.push('ยาต่อ 1 หลอด');
-  if (undiluted && !isPos(p.pkgVolume)) missing.push('ปริมาตรต่อหลอด');
-  if (!isPos(p.mixAmount)) missing.push(undiluted ? 'ปริมาณยาต่อไซริงจ์' : 'ปริมาณยาที่ผสม');
-  if (!undiluted && !isPos(p.mixVolume)) missing.push('ปริมาตรสารละลาย');
-  if (dose) { if (!isPos(p.doseValue)) missing.push('ขนาดยาที่สั่ง'); }
-  else if (!isPos(p.rate)) missing.push('อัตรา ml/hr');
+  const missing = [], invalid = [];
+  // A box that was filled but cannot be used must stop the sum, never count as empty:
+  // "6O" (letter O) in the weight box used to be read as 6 kg, and "-5" in an optional box was skipped silently.
+  const bad = (v, label, allowZero) => {
+    if (Number.isNaN(v)) invalid.push(`${label} (ไม่ใช่ตัวเลข)`);
+    else if (allowZero ? v < 0 : v <= 0) invalid.push(`${label} (ต้อง${allowZero ? 'ไม่ติดลบ' : 'มากกว่า 0'})`);
+  };
+  const need = (v, label) => { if (v == null) missing.push(label); else bad(v, label); };
+  const opt = (v, label, allowZero) => { if (v != null) bad(v, label, allowZero); };
+  need(p.pkgAmount, 'ยาต่อ 1 หลอด');
+  if (undiluted) need(p.pkgVolume, 'ปริมาตรต่อหลอด'); else opt(p.pkgVolume, 'ปริมาตรต่อหลอด');
+  need(p.mixAmount, undiluted ? 'ปริมาณยาต่อไซริงจ์' : 'ปริมาณยาที่ผสม');
+  if (!undiluted) need(p.mixVolume, 'ปริมาตรสารละลาย');
+  if (dose) need(p.doseValue, 'ขนาดยาที่สั่ง');
+  else need(p.rate, 'อัตรา ml/hr');
   if (p.step2On) {
-    if (!isPos(p.step2After)) missing.push('เปลี่ยนอัตราหลังกี่ชั่วโมง');
-    if (!isPos(p.step2Value)) missing.push('อัตราที่เปลี่ยน');
+    need(p.step2After, 'เปลี่ยนอัตราหลังกี่ชั่วโมง');
+    need(p.step2Value, 'อัตราที่เปลี่ยน');
   }
-  if (p.loadOn && !isPos(p.loadAmount)) missing.push('ขนาด loading');
+  if (p.loadOn) {
+    need(p.loadAmount, 'ขนาด loading');
+    opt(p.loadVolume, 'ปริมาตรสารน้ำของ loading', true);
+    opt(p.loadMinutes, 'เวลาให้ loading', true);
+  }
   const needWeight = (dose && parseDoseUnit(p.doseUnit).perKg) || (p.loadOn && p.loadPerKg);
-  if (needWeight && !isPos(p.weight)) missing.push('น้ำหนักผู้ป่วย');
-  if (!isPos(p.hours)) missing.push('ระยะเวลา');
-  if (missing.length) return { ok: false, missing };
+  if (needWeight) need(p.weight, 'น้ำหนักผู้ป่วย'); else opt(p.weight, 'น้ำหนักผู้ป่วย');
+  need(p.hours, 'ระยะเวลา');
+  opt(p.carryVolume, 'ถุงที่แขวนอยู่ยังเหลือ', true);
+  opt(p.maxHang, 'เวลาเปลี่ยนถุงตามความคงตัว');
+  if (isPos(p.carryVolume) && isPos(p.maxHang)) opt(p.carryHung, 'ถุงเดิมแขวนมาแล้ว', true);
+  if (missing.length || invalid.length) return { ok: false, missing, invalid };
 
   const A = p.pkgAmount, unit = p.pkgUnit;
   const mixDrug = p.mixUnit === 'cont' ? p.mixAmount * A : p.mixAmount; // drug per bag, package unit
@@ -1601,12 +1616,24 @@ function checkLimits(rules, p, r) {
 
 /* ---------- number parsing and formatting ---------- */
 // "25,000" and "1,500.5" = thousands; "0,5" or "2,25" (decimal comma keyboards) = 0.5 and 2.25.
+// Thai digits are read as numbers. A unit after the number is allowed only if it is a known unit ("4 mg", "10mEq").
+// Returns null for an empty box and NaN for anything else that is not a plain number
+// ("6O" with a letter O, "12abc", "1.2.3", "1,5000"), so the sum stops instead of reading 6, 12 or 1.2.
+const UNIT_WORDS = new Set(['mg', 'mcg', 'ug', 'µg', 'μg', 'g', 'gm', 'kg', 'ml', 'l', 'meq', 'mmol', 'unit', 'units', 'u', 'iu',
+  'hr', 'hrs', 'h', 'min', 'mins', 'amp', 'vial', '%', 'ชม', 'ชม.', 'ชั่วโมง', 'นาที', 'กก', 'กก.']);
 const parseNum = s => {
-  let t = String(s ?? '').trim().replace(/\s+/g, '');
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
-  else t = t.replace(',', '.');
-  const n = parseFloat(t);
-  return Number.isFinite(n) ? n : null;
+  const t = String(s ?? '').trim().replace(/[๐-๙]/g, c => String(c.charCodeAt(0) - 0x0E50));
+  if (!t) return null;
+  const m = t.match(/^(-?[\d.,]+)\s*(.*)$/);
+  if (!m) return NaN;
+  const unit = m[2].toLowerCase();
+  if (unit && !unit.split('/').every(w => UNIT_WORDS.has(w))) return NaN;
+  let n = m[1];
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(n)) n = n.replace(/,/g, '');
+  else if (/^-?\d+,\d{1,2}$/.test(n)) n = n.replace(',', '.');
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(n)) return NaN;
+  const v = Number(n);
+  return Number.isFinite(v) ? v : NaN;
 };
 
 // The number fmt() prints: 3 significant figures below 1, 2 decimals below 100, 1 decimal below 1,000, then whole numbers.
@@ -1794,7 +1821,7 @@ let lastFound = [];
    Never sends patient name, HN or bed. Off on file://, in headless or automated browsers (manual screenshots, tests) and with ?nolog in the address.
    Any failure is ignored so the calculator always works. */
 const LOG_URL = 'https://script.google.com/macros/s/AKfycbyelczLFGoo5j3icdHnCxg07gW3FbS3s95XX7grzbulcAfHgzEh0SByhl44W-89bs580A/exec';
-const LOG_VER = '1.11';
+const LOG_VER = '1.12';
 var logTimer = 0, logLastKey = '', logSnap = null, logExampleAt = 0, logUserAt = 0;
 function logOn() {
   return !!LOG_URL && location.protocol === 'https:' && !navigator.webdriver
@@ -2339,7 +2366,10 @@ function recalc() {
     $('#scheduleCard').hidden = true;
     const empty = $('#resultEmpty');
     empty.hidden = false;
-    empty.innerHTML = `<b>ยังคำนวณไม่ได้</b>${state.drug || state.custom ? '' : 'เริ่มจากค้นหายาด้านบน<br>'}ยังขาด: ${r.missing.map(esc).join(', ')}`;
+    const why = [];
+    if (r.invalid && r.invalid.length) why.push(`ตรวจช่อง: ${r.invalid.map(esc).join(', ')}`);
+    if (r.missing.length) why.push(`ยังขาด: ${r.missing.map(esc).join(', ')}`);
+    empty.innerHTML = `<b>ยังคำนวณไม่ได้</b>${state.drug || state.custom ? '' : 'เริ่มจากค้นหายาด้านบน<br>'}${why.join('<br>')}`;
     lastHero = '';
     logCancel();
     return;

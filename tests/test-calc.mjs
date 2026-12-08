@@ -177,7 +177,43 @@ test('parseNum reads thousands, decimal commas and stray units', () => {
   assert.equal(api.parseNum('2,25'), 2.25);
   assert.equal(api.parseNum('4 mg'), 4);
   assert.equal(api.parseNum(''), null);
-  assert.equal(api.parseNum('abc'), null);
+  assert.equal(api.parseNum('10mEq'), 10);
+  assert.equal(api.parseNum('5 mcg/kg/min'), 5);
+  assert.equal(api.parseNum('๑๒'), 12);
+  assert.equal(api.parseNum('๑๒.๕'), 12.5);
+});
+
+test('parseNum refuses text that is not a plain number (NaN, never a guess)', () => {
+  for (const t of ['abc', '6O', '6o', '12abc', '1.2.3', '1,5000', '1,000,5', '2.5e3', 'Infinity', '5 xyz', '..'])
+    assert.ok(Number.isNaN(api.parseNum(t)), t);
+  assert.equal(api.parseNum('-5'), -5);
+});
+
+test('A filled box that cannot be used stops the sum instead of counting as empty', () => {
+  const base = { pkgAmount: 250, pkgUnit: 'mg', pkgVolume: 10, diluent: 'D5W', mixAmount: 250, mixUnit: 'drug',
+    mixVolume: 250, rateMode: 'dose', doseValue: 5, doseUnit: 'mcg/kg/min', hours: 24 };
+  const ok = api.computeDrip({ ...base, weight: 60 });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.rate, 18);
+  // weight "6O" (letter O): used to give 1.8 ml/hr with no warning
+  const w = api.computeDrip({ ...base, weight: api.parseNum('6O') });
+  assert.equal(w.ok, false);
+  assert.match(w.invalid.join(), /น้ำหนักผู้ป่วย/);
+  // optional stability box with Thai text, 0 or a negative number used to be skipped (4 amp instead of 8)
+  for (const t of ['abc', '0', '-5']) {
+    const r = api.computeDrip({ ...base, weight: 60, maxHang: api.parseNum(t) });
+    assert.equal(r.ok, false, t);
+    assert.match(r.invalid.join(), /ความคงตัว/, t);
+  }
+  assert.equal(api.computeDrip({ ...base, weight: 60, maxHang: api.parseNum('๖') }).ok, true);
+  // optional weight in an ml/hr order: junk stops too, because it is printed in the note
+  const ml = { ...base, rateMode: 'mlhr', rate: 10 };
+  assert.equal(api.computeDrip({ ...ml, weight: api.parseNum('7O') }).ok, false);
+  assert.equal(api.computeDrip({ ...ml, weight: null }).ok, true);
+  // required box with 0 says it must be above 0, not that it is missing
+  const z = api.computeDrip({ ...ml, rate: 0 });
+  assert.deepEqual(z.missing, []);
+  assert.match(z.invalid.join(), /อัตรา ml\/hr \(ต้องมากกว่า 0\)/);
 });
 
 test('Number and time formatting', () => {
